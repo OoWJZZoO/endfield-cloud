@@ -30,6 +30,8 @@ publish\EndfieldCloud.exe
 - 同一时间只允许运行一个实例（同一份 WebView2 配置不能被两个宿主同时占用）。
 - 调试：设置环境变量 `ENDFIELD_DEBUG_PORT=9333` 后启动，会开放 Chrome DevTools Protocol（`http://127.0.0.1:9333/json`）并启用 DevTools；未设置时不开放任何调试端口。
 
-## 声明
+## 许可与声明
 
-这是非官方的第三方工具，与鹰角网络无关。游戏及相关名称、图标的权利归其各自权利人所有。
+代码以 [MIT 协议](LICENSE) 发布。
+
+这是非官方的第三方工具，与鹰角网络无关。`endfield.ico` 图标取自「云·终末地」官方网页，版权归鹰角网络所有，不在 MIT 授权范围内。

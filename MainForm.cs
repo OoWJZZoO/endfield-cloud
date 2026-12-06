@@ -19,21 +19,19 @@ internal sealed class MainForm : Form
 
     // The cloud client keeps a hidden <input id="wl_virtual_input"> focused during PC play to receive IME text.
     // With a Chinese IME in Chinese mode that swallows letter keys (WASD, skills) as pinyin.
-    // Chromium disables the IME for password fields, so this guard keeps that input type="password"
-    // (keys pass straight through) until Chinese typing is switched on with F9.
+    // Chromium disables the IME for password fields, so this guard keeps that input type="password" and
+    // keys pass straight through. Real text entry is unaffected: when the game needs text it opens its own,
+    // visible input box (a different element), where the IME works as usual.
     private const string ImeGuardScript = """
         (() => {
           const ID = 'wl_virtual_input';
-          let chinese = false;
           const apply = (el) => {
-            const want = chinese ? 'text' : 'password';
-            if (el.type !== want) { el.type = want; }
+            if (el.type !== 'password') { el.type = 'password'; }
             el.autocomplete = 'off';
           };
           const sweep = () => { const el = document.getElementById(ID); if (el) { apply(el); } };
           new MutationObserver(sweep).observe(document, { childList: true, subtree: true });
           document.addEventListener('focusin', (e) => { if (e.target && e.target.id === ID) { apply(e.target); } }, true);
-          window.__endfieldToggleIme = () => { chinese = !chinese; sweep(); return chinese ? 'on' : 'off'; };
         })();
         """;
 
@@ -50,8 +48,6 @@ internal sealed class MainForm : Form
     private bool _fullscreen;
     private FormWindowState _restoreState;
     private Rectangle _restoreBounds;
-    private string _docTitle = DefaultTitle;
-    private bool _chineseInput;
 
     public MainForm(string[] args)
     {
@@ -104,17 +100,11 @@ internal sealed class MainForm : Form
         core.ContainsFullScreenElementChanged += (_, _) => SetFullscreen(core.ContainsFullScreenElement);
         core.DownloadStarting += OnDownloadStarting;
         core.PermissionRequested += OnPermissionRequested;
-        core.ContentLoading += (_, _) =>
-        {
-            _chineseInput = false; // the guard script starts every new document in English mode
-            UpdateTitle();
-        };
         core.DocumentTitleChanged += (_, _) =>
         {
             if (!string.IsNullOrWhiteSpace(core.DocumentTitle))
             {
-                _docTitle = core.DocumentTitle;
-                UpdateTitle();
+                Text = core.DocumentTitle;
             }
         };
         core.ProcessFailed += (_, e) =>
@@ -201,45 +191,19 @@ internal sealed class MainForm : Form
 
     private void OnAcceleratorKeyPressed(object? sender, CoreWebView2AcceleratorKeyPressedEventArgs e)
     {
-        var key = (Keys)(int)e.VirtualKey;
-        if (key is not (Keys.F11 or Keys.F9))
+        if ((Keys)(int)e.VirtualKey != Keys.F11)
         {
             return;
         }
 
-        e.Handled = true; // these two keys belong to the host; the game never sees them
+        e.Handled = true; // F11 belongs to the host; the game never sees it
 
         bool pressed = e.KeyEventKind is CoreWebView2KeyEventKind.KeyDown or CoreWebView2KeyEventKind.SystemKeyDown;
-        if (!pressed || e.PhysicalKeyStatus.WasKeyDown != 0)
-        {
-            return; // ignore key-up and auto-repeat
-        }
-
-        if (key == Keys.F11)
+        if (pressed && e.PhysicalKeyStatus.WasKeyDown == 0) // ignore key-up and auto-repeat
         {
             SetFullscreen(!_fullscreen);
         }
-        else
-        {
-            _ = ToggleChineseInputAsync();
-        }
     }
-
-    /// <summary>F9: switch the game's hidden text input between English-only (default) and IME-enabled.</summary>
-    private async Task ToggleChineseInputAsync()
-    {
-        if (_controller?.CoreWebView2 is not { } core)
-        {
-            return;
-        }
-
-        string result = await core.ExecuteScriptAsync(
-            "window.__endfieldToggleIme ? window.__endfieldToggleIme() : 'off'");
-        _chineseInput = result.Contains("on", StringComparison.Ordinal);
-        UpdateTitle();
-    }
-
-    private void UpdateTitle() => Text = _chineseInput ? $"{_docTitle} [中文输入]" : _docTitle;
 
     private void SetFullscreen(bool on)
     {
